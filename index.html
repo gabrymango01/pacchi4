@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Conteggio Pacchi con resoconto mensile</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 700px;
+    margin: auto;
+    padding: 20px;
+    background: #fafafa;
+    color: #333;
+  }
+  label, strong {
+    display: block;
+    margin-top: 10px;
+  }
+  input[type="number"], input[type="date"] {
+    width: 100%;
+    padding: 8px;
+    font-size: 1rem;
+    box-sizing: border-box;
+  }
+  .checkbox-container {
+    display: flex;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .checkbox-container input {
+    width: auto;
+    margin-right: 10px;
+    transform: scale(1.4);
+    cursor: pointer;
+  }
+  button {
+    margin: 10px 5px 10px 0;
+    padding: 8px 14px;
+    font-size: 1rem;
+    background-color: #4caf50;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+  button:hover {
+    background-color: #45a049;
+  }
+  #selezionaMese button {
+    background-color: #2196F3;
+    margin: 5px 3px 5px 0;
+    border-radius: 4px;
+  }
+  #selezionaMese button.selected {
+    background-color: #0b79d0;
+    font-weight: bold;
+  }
+  select#annoSelezionato {
+    padding: 8px;
+    font-size: 1rem;
+    margin-top: 10px;
+  }
+  #riepilogo {
+    margin-top: 20px;
+    background: white;
+    border: 1px solid #ddd;
+    padding: 15px;
+    border-radius: 6px;
+  }
+  #riepilogo p {
+    margin: 5px 0;
+    font-size: 1.1rem;
+  }
+</style>
+</head>
+<body>
+
+<h2>Inserisci consegna velocemente</h2>
+<form id="formPacchi">
+  <label for="data">Data:</label>
+  <input type="date" id="data" required />
+  
+  <label for="pacchi">Pacchi consegnati:</label>
+  <input type="number" id="pacchi" min="0" required autocomplete="off" />
+
+  <div class="checkbox-container">
+    <input type="checkbox" id="lavorato" />
+    <label for="lavorato">Ho lavorato oggi (guadagno €50)</label>
+  </div>
+
+  <button type="submit">Inserisci / Aggiorna</button>
+  <button type="button" id="inserisciNuovo">Inserisci e nuovo</button>
+</form>
+
+<hr>
+
+<strong>Seleziona mese:</strong>
+<div id="selezionaMese">
+  <button type="button" data-mese="1">Gen</button>
+  <button type="button" data-mese="2">Feb</button>
+  <button type="button" data-mese="3">Mar</button>
+  <button type="button" data-mese="4">Apr</button>
+  <button type="button" data-mese="5">Mag</button>
+  <button type="button" data-mese="6">Giu</button>
+  <button type="button" data-mese="7">Lug</button>
+  <button type="button" data-mese="8">Ago</button>
+  <button type="button" data-mese="9">Set</button>
+  <button type="button" data-mese="10">Ott</button>
+  <button type="button" data-mese="11">Nov</button>
+  <button type="button" data-mese="12">Dic</button>
+</div>
+
+<label for="annoSelezionato"><strong>Seleziona anno:</strong></label>
+<select id="annoSelezionato"></select>
+
+<div id="riepilogo" style="display:none;">
+  <p><strong>Mese selezionato:</strong> <span id="meseSelezionatoText"></span></p>
+  <p><strong>Pacchi totali consegnati:</strong> <span id="pacchiTotali"></span></p>
+  <p><strong>Giorni lavorati:</strong> <span id="giorniLavorati"></span></p>
+  <p><strong>Saldo (€):</strong> <span id="saldo"></span></p>
+</div>
+
+<script>
+  const dataInput = document.getElementById('data');
+  const pacchiInput = document.getElementById('pacchi');
+  const lavoratoInput = document.getElementById('lavorato');
+  const form = document.getElementById('formPacchi');
+  const btnInserisciNuovo = document.getElementById('inserisciNuovo');
+  const selezionaMeseDiv = document.getElementById('selezionaMese');
+  const annoSelect = document.getElementById('annoSelezionato');
+  const riepilogoDiv = document.getElementById('riepilogo');
+  const meseSelezionatoText = document.getElementById('meseSelezionatoText');
+  const pacchiTotaliSpan = document.getElementById('pacchiTotali');
+  const giorniLavoratiSpan = document.getElementById('giorniLavorati');
+  const saldoSpan = document.getElementById('saldo');
+
+  let dati = JSON.parse(localStorage.getItem('datiPacchi')) || [];
+
+  // Inizializza data a oggi
+  function setDataOggi() {
+    const oggi = new Date();
+    dataInput.value = oggi.toISOString().slice(0,10);
+  }
+  setDataOggi();
+
+  // Popola anni (ultimi 5)
+  function popolaAnni() {
+    const currentYear = new Date().getFullYear();
+    for(let y = currentYear; y >= currentYear - 5; y--) {
+      const option = document.createElement('option');
+      option.value = y;
+      option.textContent = y;
+      annoSelect.appendChild(option);
+    }
+    annoSelect.value = currentYear;
+  }
+  popolaAnni();
+
+  // Salva dati in localStorage
+  function salvaDati() {
+    localStorage.setItem('datiPacchi', JSON.stringify(dati));
+  }
+
+  // Inserisci o aggiorna dato
+  function inserisciDato() {
+    const data = dataInput.value;
+    const pacchi = parseInt(pacchiInput.value);
+    const lavorato = lavoratoInput.checked ? 'Sì' : 'No';
+
+    if (!data || isNaN(pacchi)) {
+      alert("Compila correttamente data e pacchi.");
+      return false;
+    }
+
+    const idx = dati.findIndex(d => d.data === data);
+    if (idx !== -1) {
+      dati[idx] = { data, pacchi, lavorato };
+    } else {
+      dati.push({ data, pacchi, lavorato });
+    }
+    salvaDati();
+    return true;
+  }
+
+  // Resetta form e incrementa data di 1 giorno
+  function preparaNuovoInserimento() {
+    pacchiInput.value = '';
+    lavoratoInput.checked = false;
+
+    const d = new Date(dataInput.value);
+    d.setDate(d.getDate() + 1);
+    dataInput.value = d.toISOString().slice(0,10);
+
+    pacchiInput.focus();
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if(inserisciDato()) {
+      preparaNuovoInserimento();
+      aggiornaRiepilogo();
+    }
+  });
+
+  btnInserisciNuovo.addEventListener('click', () => {
+    if(inserisciDato()) {
+      preparaNuovoInserimento();
+      aggiornaRiepilogo();
+    }
+  });
+
+  // Gestione selezione mese
+  let meseSelezionato = null;
+
+  selezionaMeseDiv.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      // Deseleziona tutti
+      selezionaMeseDiv.querySelectorAll('button').forEach(b => b.classList.remove('selected'));
+      // Seleziona questo
+      btn.classList.add('selected');
+      meseSelezionato = parseInt(btn.dataset.mese);
+      aggiornaRiepilogo();
+    });
+  });
+
+  // Aggiorna riepilogo
+  function aggiornaRiepilogo() {
+    if (!meseSelezionato || !annoSelect.value) {
+      riepilogoDiv.style.display = 'none';
+      return;
+    }
+
+    const anno = parseInt(annoSelect.value);
+
+    // Filtra dati per mese e anno selezionati
+    const datiFiltrati = dati.filter(d => {
+      const dData = new Date(d.data);
+      return (dData.getMonth() + 1) === meseSelezionato && dData.getFullYear() === anno;
+    });
+
+    if(datiFiltrati.length === 0) {
+      riepilogoDiv.style.display = 'block';
+      meseSelezionatoText.textContent = formatMese(meseSelezionato) + ' ' + anno;
+      pacchiTotaliSpan.textContent = '0';
+      giorniLavoratiSpan.textContent = '0';
+      saldoSpan.textContent = '0 €';
+      return;
+    }
+
+    const pacchiTotali = datiFiltrati.reduce((acc, d) => acc + d.pacchi, 0);
+    const giorniLavorati = datiFiltrati.filter(d => d.lavorato === 'Sì').length;
+    const saldo = giorniLavorati * 50;
+
+    meseSelezionatoText.textContent = formatMese(meseSelezionato) + ' ' + anno;
+    pacchiTotaliSpan.textContent = pacchiTotali;
+    giorniLavoratiSpan.textContent = giorniLavorati;
+    saldoSpan.textContent = saldo + ' €';
+
+    riepilogoDiv.style.display = 'block';
+  }
+
+  // Cambia formato mese numero → nome breve
+  function formatMese(num) {
+    const mesi = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+    return mesi[num - 1];
+  }
+
+  annoSelect.addEventListener('change', aggiornaRiepilogo);
+
+  // Imposta mese di default (mese attuale)
+  const meseOggi = new Date().getMonth() + 1;
+  const btnDefault = Array.from(selezionaMeseDiv.children).find(b => parseInt(b.dataset.mese) === meseOggi);
+  if(btnDefault){
+    btnDefault.classList.add('selected');
+    meseSelezionato = meseOggi;
+  }
+  aggiornaRiepilogo();
+
+</script>
+
+</body>
+</html>
